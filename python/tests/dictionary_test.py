@@ -28,11 +28,12 @@ def test_dictionary_compression():
 def test_short_dictionary(size):
   raw = b'abcdefgh'[:size]
   message = raw * 17 + b'end'
-  encoded = brotli.compress(message, quality=5, dictionary=raw)
-  assert brotli.decompress(encoded, dictionary=raw) == message
-  decoder = brotli.Decompressor(dictionary=raw)
-  assert decoder.process(encoded) == message
-  assert decoder.is_finished()
+  for dictionary in (raw, brotli.PreparedDictionary(raw)):
+    encoded = brotli.compress(message, quality=5, dictionary=dictionary)
+    assert brotli.decompress(encoded, dictionary=raw) == message
+    decoder = brotli.Decompressor(dictionary=raw)
+    assert decoder.process(encoded) == message
+    assert decoder.is_finished()
 
 
 def test_bytes_subclass_lifetime():
@@ -45,6 +46,7 @@ def test_bytes_subclass_lifetime():
   raw = Raw(make_dictionary())
   raw.owner = Owner()
   owner = weakref.ref(raw.owner)
+  prepared = brotli.PreparedDictionary(raw)
   encoder = brotli.Compressor(quality=5, dictionary=raw)
   decoder = brotli.Decompressor(dictionary=raw)
   # Retaining the subclass itself could keep an entire object graph alive.
@@ -57,6 +59,7 @@ def test_bytes_subclass_lifetime():
   assert len(encoded) < len(brotli.compress(message, quality=5)) // 2
   assert decoder.process(encoded) == message
   assert decoder.is_finished()
+  assert brotli.compress(message, quality=5, dictionary=prepared) == encoded
 
 
 def test_cli_dictionary_stream():
@@ -105,11 +108,12 @@ def test_no_dictionary(dictionary):
 def test_fast_compression(quality):
   raw = make_dictionary()
   expected = brotli.compress(raw, quality=quality)
-  encoder = brotli.Compressor(quality=quality, dictionary=raw)
-  with pytest.raises(brotli.error):
-    encoder.__init__(quality=5, dictionary=b'other')
-  assert encoder.process(raw) + encoder.finish() == expected
-  assert brotli.decompress(expected, dictionary=raw) == raw
+  for dictionary in (raw, brotli.PreparedDictionary(raw)):
+    encoder = brotli.Compressor(quality=quality, dictionary=dictionary)
+    with pytest.raises(brotli.error):
+      encoder.__init__(quality=5, dictionary=b'other')
+    assert encoder.process(raw) + encoder.finish() == expected
+    assert brotli.decompress(expected, dictionary=raw) == raw
   with pytest.raises(TypeError):
     brotli.compress(raw, quality=quality, dictionary=bytearray(raw))
 
@@ -278,3 +282,62 @@ def test_concurrent_init():
   encoded = encoder.process(raw) + encoder.finish()
   assert len(encoded) < len(brotli.compress(raw, quality=5)) // 2
   assert brotli.decompress(encoded, dictionary=raw) == raw
+
+
+def test_prepared_dictionary_reuse():
+  raw = make_dictionary()
+  prepared = brotli.PreparedDictionary(raw)
+  for quality in (5, 11, 5):
+    message = raw[quality:1024]
+    encoded = brotli.compress(message, quality=quality, dictionary=prepared)
+    assert encoded == brotli.compress(message, quality=quality, dictionary=raw)
+    assert len(encoded) < len(brotli.compress(message, quality=quality)) // 2
+    assert brotli.decompress(encoded, dictionary=raw) == message
+
+
+def test_prepared_dictionary_lifetime():
+  raw = make_dictionary()
+  prepared = brotli.PreparedDictionary(data=raw)
+  del raw
+  gc.collect()
+  encoder = brotli.Compressor(quality=5, dictionary=prepared)
+  del prepared
+  gc.collect()
+  message = make_dictionary()[21:997]
+  encoded = encoder.process(message) + encoder.finish()
+  assert len(encoded) < len(brotli.compress(message, quality=5)) // 2
+  assert brotli.decompress(encoded, dictionary=make_dictionary()) == message
+
+
+def test_shared_dictionary_concurrency():
+  raw = make_dictionary()
+  prepared = brotli.PreparedDictionary(raw)
+
+  def roundtrip(offset):
+    message = raw[offset:] + bytes([offset])
+    encoder = brotli.Compressor(quality=5, dictionary=prepared)
+    encoded = encoder.process(message) + encoder.finish()
+    assert len(encoded) < len(brotli.compress(message, quality=5)) // 2
+    assert brotli.decompress(encoded, dictionary=raw) == message
+
+  with ThreadPoolExecutor(max_workers=4) as pool:
+    list(pool.map(roundtrip, range(16)))
+
+
+def test_prepared_dictionary_arguments():
+  with pytest.raises(ValueError):
+    brotli.PreparedDictionary(b'')
+  for invalid in (None, 'text', bytearray(b'data'), memoryview(b'data')):
+    with pytest.raises(TypeError):
+      brotli.PreparedDictionary(invalid)
+
+  prepared = brotli.PreparedDictionary(b'data')
+  with pytest.raises(AttributeError):
+    prepared.data = b'other'
+  with pytest.raises(TypeError):
+    class Subclass(brotli.PreparedDictionary):
+      pass
+  with pytest.raises(TypeError):
+    brotli.Decompressor(dictionary=prepared)
+  with pytest.raises(TypeError):
+    brotli.decompress(b'', dictionary=prepared)

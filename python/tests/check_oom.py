@@ -35,7 +35,9 @@ def check(case):
     assert brotli.decompress(encoded, dictionary=data) == b'test'
   else:
     try:
-      if case == 'compressor':
+      if case == 'prepared':
+        brotli.PreparedDictionary(data)
+      elif case == 'compressor':
         brotli.Compressor(quality=5, dictionary=data)
       elif case == 'compress':
         brotli.compress(b'test', quality=5, dictionary=data)
@@ -60,7 +62,7 @@ if __name__ == '__main__':
     print('ok')
   else:
     # Isolate each address-space limit and detect exit() in the C library.
-    for case in ('compressor', 'compress', '0', '1', 'plain'):
+    for case in ('prepared', 'compressor', 'compress', '0', '1', 'plain'):
       child = subprocess.run(
           [sys.executable, '-I', __file__, case],
           stdout=subprocess.PIPE,

@@ -52,8 +52,19 @@ Always give the decoder the same bytes. The stream contains neither the
 dictionary nor its identifier. A missing or mismatched dictionary can
 produce incorrect output without raising an error.
 
-Passing `None` or `b''` disables the dictionary.
-The size limit is 2 GiB minus one byte on 64-bit builds
+To reuse the encoder's lookup tables across streams, prepare the dictionary
+once. Independent compressors can share it across threads.
+
+```python
+prepared = brotli.PreparedDictionary(raw)
+for message in (b'{"name":"alice","status":"pending"}',
+                b'{"name":"bob","status":"complete"}'):
+    encoded = brotli.compress(message, dictionary=prepared)
+    assert brotli.decompress(encoded, dictionary=raw) == message
+```
+
+Passing `None` or `b''` disables the dictionary. `PreparedDictionary` requires
+non-empty `bytes`. The size limit is 2 GiB minus one byte on 64-bit builds
 and 128 MiB on 32-bit builds. At qualities 0 and 1 the encoder validates
 the dictionary but skips preparation and use.
 

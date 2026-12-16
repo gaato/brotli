@@ -15,6 +15,9 @@ MODE_GENERIC = _brotli.MODE_GENERIC
 MODE_TEXT = _brotli.MODE_TEXT
 MODE_FONT = _brotli.MODE_FONT
 
+# A reusable dictionary for compression.
+PreparedDictionary = _brotli.PreparedDictionary
+
 # The Compressor object.
 Compressor = _brotli.Compressor
 
@@ -40,8 +43,8 @@ def compress(string, mode=MODE_GENERIC, quality=11, lgwin=22, lgblock=0, *,
       lgblock (int, optional): Base 2 logarithm of the maximum input block size.
         Range is 16 to 24. If set to 0, the value will be set based on the
         quality. Defaults to 0.
-      dictionary (bytes, optional): Raw LZ77 prefix dictionary.
-        Supply the original bytes when decompressing. None or
+      dictionary (bytes or PreparedDictionary, optional): Raw LZ77 prefix
+        dictionary. Supply the original bytes when decompressing. None or
         empty bytes disable it. Qualities 0 and 1 validate but ignore the
         dictionary.
 

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
  - python: support raw prefix dictionaries via the keyword-only `dictionary`
            argument to `compress`, `decompress`, `Compressor` and `Decompressor`
+ - python: add `PreparedDictionary` to reuse encoder lookup tables across streams
 
 ### Changed
  - python: calling `__init__()` again after processing starts or a non-empty
