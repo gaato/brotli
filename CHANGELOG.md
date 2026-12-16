@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+ - python: support raw prefix dictionaries via the keyword-only `dictionary`
+           argument to `compress`, `decompress`, `Compressor` and `Decompressor`
+
+### Changed
+ - python: calling `__init__()` again after processing starts or a non-empty
+           dictionary is supplied raises `brotli.error`
+ - python: `USE_SYSTEM_BROTLI=1` now requires libbrotli 1.1.0 or newer
+
 ### Fixed
  - build: honor bundled mode when installing man pages
  - python: report allocation failures in the bundled encoder as Python exceptions

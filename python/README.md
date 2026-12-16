@@ -24,16 +24,44 @@ like this:
 
     $ USE_SYSTEM_BROTLI=1 pip install brotli --no-binary brotli
 
-Brotli is found via the `pkg-config` utility. Moreover, you must build
-all 3 `brotlicommon`, `brotlienc`, and `brotlidec` components. If you're
-installing brotli from the package manager, you need the development package,
-like this on Fedora:
+For system builds, `pkg-config` must find version 1.1.0 or later of
+`libbrotlicommon`, `libbrotlienc`, and `libbrotlidec`. On Fedora, install
+the development package with the following command.
 
     $ dnf install brotli brotli-devel
 
 The bundled encoder uses `BROTLI_ENCODER_CLEANUP_ON_OOM` so Python can
 raise an exception on allocation failure. A system encoder may terminate
 the process instead, depending on its build settings.
+
+### Using a shared dictionary
+
+To compress similar messages independently, pass a common sequence of
+bytes as a raw LZ77 prefix dictionary.
+
+```python
+import brotli
+
+raw = b'{"name":"example","status":"pending"}'
+message = b'{"name":"example","status":"complete"}'
+encoded = brotli.compress(message, dictionary=raw)
+assert brotli.decompress(encoded, dictionary=raw) == message
+```
+
+Always give the decoder the same bytes. The stream contains neither the
+dictionary nor its identifier. A missing or mismatched dictionary can
+produce incorrect output without raising an error.
+
+Passing `None` or `b''` disables the dictionary.
+The size limit is 2 GiB minus one byte on 64-bit builds
+and 128 MiB on 32-bit builds. At qualities 0 and 1 the encoder validates
+the dictionary but skips preparation and use.
+
+For streaming, pass `dictionary=` when creating a new `Compressor` or
+`Decompressor` for each stream. Only an unused stream without a dictionary
+can be reinitialized. Invalid arguments to `__init__()` leave the previous
+settings intact. If `process()` fails to parse its arguments, calling
+`__init__()` again raises `brotli.error`.
 
 ### Development
 

@@ -181,6 +181,10 @@ if USE_SYSTEM_BROTLI:
   library_dirs = []
 
   for required_system_library in REQUIRED_BROTLI_SYSTEM_LIBRARIES:
+    if not pkgconfig.installed(required_system_library, ">=1.1.0"):
+      raise errors.SetupError(
+          f"{required_system_library} >= 1.1.0 is required for dictionary support"
+      )
     package_configuration = pkgconfig.parse(required_system_library)
 
     define_macros += package_configuration["define_macros"]
